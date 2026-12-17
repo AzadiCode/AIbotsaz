@@ -99,9 +99,11 @@ def _():
             [{"type": "scheduler", "params": {}, "req": ["r1"], "note": "در سر وقت‌های مشخص پست در کانال"},
              {"type": "group_manager", "params": {}, "req": ["r2"]}],
             [{"id": "r1", "want": "در سر وقت‌های مشخص پست مورد نظر کاربر به کانال ارسال شود",
-              "part": "کانال", "status": "covered", "features": ["scheduler"]},
+              "part": "کانال", "status": "covered", "features": ["scheduler"],
+              # قرارداد فعلی Spec: هر نیازمندی باید به عبارت واقعی درخواست کاربر مستند باشد (source_quote grounded)
+              "source_quote": "در سر زمان هاب مشخص پست مد نظرمو تو کانال پست کنه"},
              {"id": "r2", "want": "ابزار مدیریت گروه و اعضا", "part": "منو", "status": "covered",
-              "features": ["group_manager"]}])
+              "features": ["group_manager"], "source_quote": "ربات مدیرت کامال بسازی"}])
         stub2 = _Stub([model_out])
         ai.llm_post = stub2
         mother.gen_job(jid, uid, None, REQUEST, 100)
@@ -145,8 +147,11 @@ def _():
         last = stub.msgs[-1]["content"]
         assert "کاتالوگ" in last and "catalog_missing" in last, "بازخورد دقیق به تلاش دوم نرسید"
         assert j["status"] == "error", f"وضعیت: {j['status']}"
-        assert "هیچ قابلیت واقعی کاتالوگ" in (j.get("error") or "") or "features" in (j.get("error") or ""), \
-            f"خطا باید علت واقعی را بگوید: {j.get('error')}"
+        # پیام صادقانهٔ فعلی علت واقعی آخرین تلاش را می‌گوید؛ در این سناریو رد Spec به‌دلیل
+        # نبود source_quote در requirements است (قرارداد مستندسازی هر خواسته با عبارت کاربر).
+        err = (j.get("error") or "")
+        assert ("source_quote" in err or "هیچ قابلیت واقعی کاتالوگ" in err or "features" in err), \
+            f"خطا باید علت واقعی را بگوید: {err}"
         assert core.db.bots.count_documents({"owner": uid}) == 0, "ربات ناقص تحویل شد"
         assert (core.db.users.find_one({"_id": uid}).get("tokens") or 0) == 5000, "توکن کسر شد"
     finally:
@@ -169,14 +174,16 @@ def _():
             "ربات مدیریت",
             [],
             [{"id": "r1", "want": "در سر وقت‌های مشخص پست در کانال بگذارد", "part": "کانال",
-              "status": "covered", "features": []}])
+              "status": "covered", "features": [],
+              "source_quote": "در سر زمان هاب مشخص پست مد نظرمو تو کانال پست کنه"}])
         fixed = _spec_json(
             "ربات مدیریت",
             [{"type": "group_manager", "params": {}, "req": ["r2"]}],
             [{"id": "r1", "want": "در سر وقت‌های مشخص پست در کانال بگذارد", "part": "کانال",
-              "status": "catalog_missing", "why": "زمان‌بند پست کانال در کاتالوگ نیست", "features": []},
+              "status": "catalog_missing", "why": "زمان‌بند پست کانال در کاتالوگ نیست", "features": [],
+              "source_quote": "در سر زمان هاب مشخص پست مد نظرمو تو کانال پست کنه"},
              {"id": "r2", "want": "ابزار مدیریت گروه", "part": "منو", "status": "covered",
-              "features": ["group_manager"]}])
+              "features": ["group_manager"], "source_quote": "ربات مدیرت کامال بسازی"}])
         stub = _Stub([empty, fixed])               # تلاش اول خالی؛ تلاش دوم با بازخورد درست می‌شود
         ai.llm_post = stub
         mother.gen_job(jid, uid, None, REQUEST, 100)

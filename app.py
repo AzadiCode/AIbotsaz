@@ -82,7 +82,7 @@ from core import (
     TEMPLATE_FACTOR, TEMPLATE_MAX_COST, TEMPLATE_MIN_COST, TEMPLATE_UNIT_COST, tg, TOKEN_MIN_COST,
     SECRET_KEY, TOKEN_OUT_RATE, TOKEN_SCALE, touch_user, wallet_info,
 )
-from ai import enhance_prompt, EXT_API, lint, MAX_RECORDS_SHARED, reserve_cost, sanitize, TEMPLATES, typical_cost, _task_hash
+from ai import enhance_prompt, EXT_API, get_templates, lint, MAX_RECORDS_SHARED, reserve_cost, sanitize, typical_cost, _task_hash
 from engine import PROMO_CONF, PROMO_DEF_LOCK, PROMO_DEF_TEXT, sched_loop, sync_commands
 from mother import (
     ann_new, audience_targets, card_public, do_activate, fj_parse, fj_str, gen_job, lint_fa, MAX_USERBOTS,
@@ -221,7 +221,7 @@ def api_me(uid):
                    used=sum(i["size"] for i in items), admin=uid in ADMIN_IDS,
                    ref={"link": mother_link(uid), "count": int(d.get("refs", 0)), "earned": int(d.get("ref_earned", 0))},
                    joined=aware(d.get("created") or now()).isoformat(),
-                   templates=[{"id": k, "icon": t["icon"], "title": t["title"], "desc": t["desc"], "feats": t.get("feats", []), "cost": template_cost(t, uid)} for k, t in TEMPLATES.items()])
+                   templates=[{"id": k, "icon": t["icon"], "title": t["title"], "desc": t["desc"], "feats": t.get("feats", []), "cost": template_cost(t, uid)} for k, t in get_templates().items()])
 
 
 @app.post("/api/ping")
@@ -467,6 +467,7 @@ def api_modules(uid):
 
 @app.post("/api/plan")
 @app.get("/api/plan")
+@authed
 def api_plan(uid):
     """پیش‌نمایش آنی (بدون توکن): درخواست چه ماژول‌هایی می‌سازد و کدام بخش‌ها از توان موتور بیرون است"""
     from planner import plan_request
@@ -721,7 +722,7 @@ def api_enhance(uid):
 @app.post("/api/templates/<tid>/create")
 @authed
 def api_template_create(uid, tid):
-    t = TEMPLATES.get(tid)
+    t = get_templates().get(tid)
     if not t:
         return jsonify(error="قالب پیدا نشد"), 404
     ensure_user(uid)

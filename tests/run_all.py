@@ -124,11 +124,12 @@ def _():
 
 @T("spec:reject-unknown-feature-alone")
 def _():
-    """تنها قابلیت خارج از کاتالوگ و بدون هیچ قابلیت واقعی: ربات خالی قابل ساخت نیست → خطای صادقانه با پیام قابل‌اقدام."""
+    """تنها قابلیت خارج از کاتالوگ و بدون هیچ قابلیت واقعی: ربات خالی قابل ساخت نیست → خطای صادقانه با پیام قابل‌اقدام.
+    (پیام قطعی فعلی: «هیچ قابلیت آماده‌ای انتخاب نشده؛ خواسته‌های پشتیبانی‌نشده باید به‌صورت نیازمندی مستقل ثبت شوند»)"""
     try:
         spec.validate_spec({"version": 1, "intent": "create", "name": "x", "features": [{"type": "brain_surgery"}]})
     except spec.SpecError as e:
-        assert any("کاتالوگ" in x for x in e.errors), e.errors
+        assert any("قابلیت" in x for x in e.errors), e.errors
         return
     raise AssertionError("Spec بدون هیچ قابلیت واقعی نباید معتبر می‌شد")
 
@@ -366,9 +367,9 @@ def _():
 # ───────────────────────── ۸) قالب‌ها (۳ قالب قطعی) ─────────────────────────
 @T("templates:exactly-three-and-valid")
 def _():
-    keys = list(ai.TEMPLATES.keys())
+    keys = list(ai.get_templates().keys())
     assert keys == ["shop", "game", "group"], f"قالب‌ها: {keys}"
-    for k, t in ai.TEMPLATES.items():
+    for k, t in ai.get_templates().items():
         cfg = ai.sanitize(t["config"], strict=False, warns=[])
         acc = ACC(cfg, [])
         assert not acc, f"قالب {k} رد شد: {acc[:1]}"
@@ -494,11 +495,15 @@ def _():
 @T("upgrade:ask_llm-edit-path-end-to-end (model stubbed)")
 def _():
     """مسیر واقعی ارتقا: ask_llm با کانفیگ فعلی؛ مدل quiz برمی‌گرداند و ربات قبلاً quiz دارد.
-    باید نمونهٔ مستقل ساخته شود، نه خطای «کامپایلر قطعی خروجی معتبر نساخت»."""
+    باید نمونهٔ مستقل ساخته شود، نه خطای «کامپایلر قطعی خروجی معتبر نساخت».
+    (قرارداد فعلی Spec: requirements اجباری است و source_quote باید عبارت واقعی درخواست کاربر باشد)"""
     import json as _json
     _, old, _ = _compile("quiz")
     spec_json = {"version": 1, "intent": "edit", "name": "ارتقا",
-                 "features": [{"type": "quiz", "params": {}}], "texts": {}}
+                 "features": [{"type": "quiz", "params": {}}], "texts": {},
+                 "requirements": [{"id": "r1", "want": "مسابقه جدید به بخش شروع اضافه شود",
+                                   "part": "منوی اصلی", "status": "covered", "features": ["quiz"],
+                                   "source_quote": "یه بازی جدید هم به بخش شروع ربات اضافه کن"}]}
     orig = ai.llm_post
 
     def _fake_model(messages, max_tokens, **k):

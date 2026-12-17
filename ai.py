@@ -3161,6 +3161,25 @@ def ask_spec(prompt, lang="fa", acc=None, current=None):
                 # A second invalid semantic plan is an internal BUILD_DEFECT, not a
                 # user-facing catalog/engine limitation. Never pass it to the compiler.
                 raise last_err
+            # Spec ساختاراً معتبر اما «صفر پوشش»: هیچ نیازمندی اصلی به قابلیت واقعی متصل نشد.
+            # چنین خروجی هرگز کامپایل نمی‌شود (گیت «هیچ‌یک از نیازمندی‌های اصلی»)؛ به‌جای
+            # بازگشت بی‌فایده به PreflightReview، همین‌جا یک فرصت ترمیم محدود به مدل داده می‌شود.
+            if sp.get("requirements") and not _coverage.covered_requirements(sp, prompt):
+                last_err = _spec.SpecError("هیچ نیازمندی اصلی با قابلیت واقعی کاتالوگ پوشش نشد", [
+                    f"نیازمندی «{r.get('want', '')}» با وضعیت {r.get('status', '')} به هیچ ماژول اجرایی متصل نشده است"
+                    for r in sp.get("requirements")[:4]])
+                if attempt == 0:
+                    if cb:
+                        cb.reject_last_model()
+                    msgs = msgs + [{"role": "user", "content":
+                        "پاسخ قبلی هیچ قابلیت واقعی کاتالوگ نداشت (features خالی یا بدون نگاشت معتبر): "
+                        + "؛ ".join(last_err.errors[:4])
+                        + "\nاصلاح دقیق و الزامی: خواسته‌های قابل‌اجرا را با شناسه‌های واقعی کاتالوگ در features بنویس و "
+                        "هر نیازمندی covered را به ماژول واقعی وصل کن؛ خواسته‌های اجرانشدنی را صادقانه catalog_missing یا "
+                        "با اثبات قطعی engine_limit ثبت کن. همان درخواست کامل را فقط به‌صورت JSON بده."}]
+                    log.warning("Spec has zero covered requirements; one correction attempt: %s", last_err.errors[:3])
+                    continue
+                raise last_err
             if cb:
                 cb.stage("analyze", 24.0)
             log.info("Spec produced by model: features=%s requirements=%d",
@@ -3593,19 +3612,21 @@ def _templates():
 TEMPLATES = {}
 
 
-def _templates_refresh():
-    """قالب‌ها در نخستین دسترسی ساخته می‌شوند؛ خطای ساخت قالب = BUILD_DEFECT و ثبت می‌شود."""
+def get_templates():
+    """قالب‌ها در نخستین دسترسی ساخته می‌شوند (lazy)؛ نه در زمان import.
+    دلیل: ساخت قالب برای تست پذیرش به engine کامل نیاز دارد؛ اگر این کار در import-time انجام شود،
+    هر فرایندی که engine را قبل از ai وارد کند (مثل تست‌ها) با import حلقوی به TEMPLATES خالی می‌رسد
+    و binding کهنهٔ «from ai import TEMPLATES» در مصرف‌کننده‌ها برای همیشه خالی می‌ماند.
+    خطای ساخت قالب = BUILD_DEFECT و ثبت می‌شود."""
     global TEMPLATES
-    try:
-        TEMPLATES = _templates()
-    except Exception as e:
-        import defects as _defects
-        import logging as _lg
-        _lg.getLogger("aibot").error("BUILD_DEFECT template: %s", str(e)[:300])
-        TEMPLATES = {}
-
-
-_templates_refresh()
+    if not TEMPLATES:
+        try:
+            TEMPLATES = _templates()
+        except Exception as e:
+            import logging as _lg
+            _lg.getLogger("aibot").error("BUILD_DEFECT template: %s", str(e)[:300])
+            TEMPLATES = {}
+    return TEMPLATES
 
 
 

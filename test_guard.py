@@ -178,7 +178,13 @@ def mkst(safe="safe", posts=None, nchats=3, **kw):
 
 
 def run(coro):
-    return real_asyncio.get_event_loop_policy().new_event_loop().run_until_complete(coro)
+    # هر coroutine روی loop تازه اجرا می‌شود؛ loop باید بسته شود وگرنه در پایان تفسیر،
+    # __del__ صدها خط traceback نویز «Invalid file descriptor» می‌سازد (خود تست‌ها پاس‌اند).
+    lp = real_asyncio.get_event_loop_policy().new_event_loop()
+    try:
+        return lp.run_until_complete(coro)
+    finally:
+        lp.close()
 
 
 def reset():

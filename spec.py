@@ -358,8 +358,10 @@ def validate_spec(obj, require_requirements=False, expected_intent=None, request
         for rid in f["req"]:
             backref.setdefault(rid, []).append(f["type"])
     if reqs is None:
-        # Spec بدون نیازمندی (روتر/قالب/مدل قدیمی): هر قابلیت = یک نیازمندی قابل‌ردیابی
-        reqs = [{"id": f"r{i}", "want": f"فعال‌سازی قابلیت «{MODULES[t].fa}»", "part": "منوی اصلی ربات",
+        # Spec بدون نیازمندی (روتر/قالب/مدل قدیمی): هر قابلیت = یک نیازمندی قابل‌ردیابی.
+        # want فقط نام قابلیت است؛ افزودن توصیف‌هایی مثل «فعال‌سازی قابلیت» باعث می‌شد
+        # گیت پوشش همان ردیف خودکار را «توضیح‌نشده» ببیند و مسیر checkpoint/قالب به PreflightReview می‌خورد.
+        reqs = [{"id": f"r{i}", "want": MODULES[t].fa, "part": "منوی اصلی ربات",
                  "status": "covered", "features": [t], "why": "", "upgrade": "", "source": "auto"}
                 for i, t in enumerate(dict.fromkeys(selected), 1)]
     # 5.6) Unknown feature ids may only affect a real, linked request requirement.
@@ -403,15 +405,19 @@ def validate_spec(obj, require_requirements=False, expected_intent=None, request
 
 def spec_from_plan(pr):
     """خروجی روتر قطعی (PlanResult) → Spec؛ بدون هیچ فراخوانی مدل.
-    نیازمندی‌ها از کلیدواژه‌های واقعاً منطبق در درخواست ساخته می‌شوند تا ردیابی «خواسته ← قابلیت» قطعی باشد."""
+    نیازمندی‌ها از کلیدواژه‌های واقعاً منطبق در درخواست ساخته می‌شوند تا ردیابی «خواسته ← قابلیت» قطعی باشد.
+    متن want فقط شامل شواهد واقعی درخواست (کلیدواژهٔ منطبق یا نام قابلیت) است؛ افزودن کلمات توصیفی
+    مانند «فعال‌سازی قابلیت» باعث می‌شد گیت پوشش (unmet_items) همان ردیف را «ترکیبی» تشخیص دهد و
+    مسیر قطعی روتر بی‌دلیل به PreflightReview می‌خورد."""
     from modules import MODULES as _M
     feats = [{"type": i, "params": p} for i, p in pr.items]
     reqs = []
     for i, (mid, _p) in enumerate(pr.items, 1):
-        hit = "، ".join((getattr(pr, "matched", None) or {}).get(mid) or [])[:80]
+        hits = [h.strip() for h in ((getattr(pr, "matched", None) or {}).get(mid) or []) if h and h.strip()]
         fa = _M[mid].fa if mid in _M else mid
+        want = "، ".join(dict.fromkeys(hits))[:80] or fa
         reqs.append({"id": f"r{i}",
-                     "want": (f"«{hit}» — " if hit else "") + f"فعال‌سازی قابلیت «{fa}»",
+                     "want": want,
                      "part": "منوی اصلی ربات", "status": "covered", "features": [mid],
                      "why": "", "upgrade": "", "source": "router"})
     return {"version": SPEC_VERSION, "intent": "create", "name": pr.name or "ربات من",

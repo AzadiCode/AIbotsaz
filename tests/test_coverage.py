@@ -105,7 +105,8 @@ def _():
     assert "shop" in nodes, "قابلیت فروشگاه در خروجی نیست"
     assert "support" in nodes, "قابلیت پشتیبانی در خروجی نیست"
     assert "faq" in nodes, "قابلیت سؤالات متداول در خروجی نیست"
-    assert "پوشش درخواست" in th and "پیاده‌سازی" in th, "گزارش پوشش به کاربر تحویل نشد"
+    # گزارش پوشش قطعی: فهرست نگاشت خواسته←قابلیت و شرح ساخت (متن قطعی فعلی coverage_thinking + compile_plan)
+    assert "پوشش درخواست" in th and "ساخته شد" in th, "گزارش پوشش به کاربر تحویل نشد"
     # تست پذیرش موتور روی خروجی نهایی (مثل خود خط ساخت)
     import engine_accept
     assert not engine_accept.run_acceptance(cfg, ["shop", "support", "faq"]), "پذیرش موتور شکست خورد"
@@ -143,11 +144,13 @@ def _():
     quiz_text_before = base["nodes"]["quiz"]["text"]
 
     # ارتقا: «یه بازی جدید هم به بخش شروع ربات اضافه کن» → مدل دوباره کوییز می‌دهد (بازی جدید از کاتالوگ)
+    # قرارداد فعلی Spec: want باید با ماژول انتخابی بخواند و source_quote عین عبارت کاربر باشد.
     stub = _Stub([_spec_json(
         "ربات من",
         [{"type": "quiz", "params": {}, "req": ["r1"]}],
-        [{"id": "r1", "want": "یه بازی جدید به بخش شروع اضافه شود", "part": "بخش شروع",
-          "status": "covered", "features": ["quiz"]}])])
+        [{"id": "r1", "want": "مسابقه (کوییز) جدید به بخش شروع اضافه شود", "part": "بخش شروع",
+          "status": "covered", "features": ["quiz"],
+          "source_quote": "یه بازی جدید هم به بخش شروع ربات اضافه کن"}])])
     orig = _patch_llm(stub)
     try:
         th, merged, _ = ai.ask_llm("یه بازی جدید هم به بخش شروع ربات اضافه کن", base)
@@ -209,9 +212,11 @@ def _():
     stub = _Stub([_spec_json(
         "فروشگاه من",
         [{"type": "shop", "params": {}, "req": ["r1"]}],
-        [{"id": "r1", "want": "فروشگاه با ثبت سفارش", "part": "منو", "status": "covered", "features": ["shop"]},
+        [{"id": "r1", "want": "فروشگاه با ثبت سفارش", "part": "منو", "status": "covered", "features": ["shop"],
+          "source_quote": "ربات فروشگاه بساز با مدیریت نظرات زیر پست‌های کانال"},
          {"id": "r2", "want": "مدیریت نظرات زیر پست‌های کانال", "part": "—",
-          "status": "catalog_missing", "why": "ماژول آمادهٔ نظرات کانال در کاتالوگ نیست", "features": []}])])
+          "status": "catalog_missing", "why": "ماژول آمادهٔ نظرات کانال در کاتالوگ نیست", "features": [],
+          "source_quote": "مدیریت نظرات زیر پست‌های کانال"}])])
     orig = _patch_llm(stub)
     try:
         jid = "job_cov_b"
@@ -244,22 +249,26 @@ def _():
     _mk_user(uid)
     prompt = "ربات مدیریت کانال با آمار اعضا بساز"
     # مدل خواستهٔ اصلی را حذف و با منوی عمومی پر کرده است
-    stub = _Stub([_spec_json(
+    generic = _spec_json(
         "ربات من",
         [{"type": "start_menu", "params": {}, "req": ["r1"]}, {"type": "about", "params": {}, "req": ["r1"]}],
         [{"id": "r1", "want": "مدیریت کانال با آمار اعضا", "part": "منو", "status": "covered",
-          "features": ["start_menu", "about"]}])])
+          "features": ["start_menu", "about"], "source_quote": "ربات مدیریت کانال با آمار اعضا بساز"}])
+    # رفتار فعلی خط ساخت: نقص نگاشت معنایی → یک فرصت ترمیم محدود به مدل (همان الگوی 04d)
+    # → اگر مدل باز هم پوستهٔ عمومی داد، خطای صادقانه و هیچ تحویلی.
+    stub = _Stub([generic, generic])
     orig = _patch_llm(stub)
     try:
         jid = "job_cov_c"
         _mk_job(jid, uid, prompt)
         mother.gen_job(jid, uid, None, prompt, 100)
         j = core.db.jobs.find_one({"_id": jid})
-        assert j["status"] == "review", f"وضعیت: {j['status']}"
-        g0 = (j.get("gaps") or [{}])[0]
-        assert g0.get("kind") in ("CATALOG_MISSING", "ENGINE_LIMIT"), g0
-        assert "مدیریت کانال" in (g0.get("want") or ""), g0
+        assert stub.calls == 2, f"دو تلاش کنترل‌شده: {stub.calls}"
+        assert j["status"] == "error", f"وضعیت: {j['status']}"
+        assert "مدیریت کانال" in (j.get("error") or ""), f"خطا باید خواستهٔ پوشش‌نشده را بنامد: {j.get('error')}"
         assert core.db.bots.count_documents({"owner": uid}) == 0, "ربات عمومی به‌جای درخواست واقعی ساخته شد"
+        u = core.db.users.find_one({"_id": uid})
+        assert (u.get("tokens") or 0) == 5000, "توکن کسر شد"
     finally:
         ai.llm_post = orig
 
@@ -275,8 +284,10 @@ def _():
     bad = _spec_json(
         "فروشگاه من",
         [{"type": "shop", "params": {}, "req": ["r1"]}, {"type": "about", "params": {}, "req": ["r1"]}],
-        [{"id": "r1", "want": "فروشگاه لوازم جانبی با فرم سفارش", "part": "منو", "status": "covered", "features": ["shop"]},
-         {"id": "r2", "want": "پشتیبانی اختصاصی", "part": "منو", "status": "covered", "features": []}])
+        [{"id": "r1", "want": "فروشگاه لوازم جانبی با فرم سفارش", "part": "منو", "status": "covered", "features": ["shop"],
+          "source_quote": "یه ربات فروشگاه لوازم جانبی موبایل با فرم سفارش اختصاصی بساز"},
+         {"id": "r2", "want": "پشتیبانی اختصاصی", "part": "منو", "status": "covered", "features": [],
+          "source_quote": "فرم سفارش اختصاصی"}])
     stub = _Stub([bad, bad])               # تلاش اول و جایگزین هر دو ناقص
     orig = _patch_llm(stub)
     try:
@@ -285,9 +296,13 @@ def _():
         mother.gen_job(jid, uid, None, prompt, 100)
         j = core.db.jobs.find_one({"_id": jid})
         assert stub.calls == 2, f"باید دو تلاش با بازخورد می‌شد: {stub.calls}"
-        assert len(stub.msgs) == 3 and "ایرادها" in stub.msgs[-1]["content"], "بازخورد خطاها به تلاش دوم نرسید"
+        # بازخورد نگاشت معنایی به تلاش دوم رسیده باشد (متن قطعی فعلی بازخورد BUILD_DEFECT)
+        assert len(stub.msgs) == 3 and "نگاشت این نیازمندی‌ها معتبر نیست" in stub.msgs[-1]["content"], \
+            "بازخورد خطاها به تلاش دوم نرسید"
         assert j["status"] == "error", f"وضعیت: {j['status']}"
-        assert "پوشش داده شد ادعا شده" in (j.get("error") or ""), "خطای کاربر باید علت واقعی (حذف نیازمندی) را بگوید"
+        # علت واقعی باید نامِ همان نیازمندی حذف‌شده را بگوید (ردیف دوم بدون قابلیت اجرایی)
+        assert "پشتیبانی اختصاصی" in (j.get("error") or ""), \
+            f"خطای کاربر باید علت واقعی (حذف نیازمندی) را بگوید: {j.get('error')}"
         assert core.db.bots.count_documents({"owner": uid}) == 0, "نسخهٔ ناقص تحویل شد"
         u = core.db.users.find_one({"_id": uid})
         assert (u.get("tokens") or 0) == 5000, "توکن کسر شد"

@@ -497,6 +497,19 @@ def classify_uncovered(req, prompt="", selected=()):
             acceptance_criteria=("نیازمندی فقط رفتار خواسته‌شده توسط کاربر را بیان کند", "source_quote مستقل و دقیق از متن درخواست داشته باشد"),
             upgrade="اصلاح استخراج نیازمندی؛ حذف جزئیات فنی استنباط‌شده از ردیف خواسته‌های کاربر")
 
+    # اثبات قطعی محدودیت موتور (static limits) مقدم بر حدس‌های تله‌متریک نگاشت است؛
+    # در غیر این صورت تطابق کلیدواژه‌ای ضعیف و بی‌ربط (مثل «کانال» ← ماژول اسپانسر) یک
+    # محدودیت واقعیِ اثبات‌شدهٔ موتور را به BUILD_DEFECT تبدیل می‌کرد؛ نقض قرارداد مستند
+    # defects.py: «BUILD_DEFECT هرگز به‌جای محدودیت واقعی موتور گزارش نمی‌شود».
+    # (ردیف «covered» بدون پیوند قابلیت قبلاً در spec.validate_spec §5.6 به‌صورت
+    # قطعی به catalog_missing کاهش می‌یابد و از این مسیر عبور نمی‌کند.)
+    static = _static_limit_for(want, "")
+    if static:
+        return _defects.defect("ENGINE_LIMIT", static.get("feature") or "", static.get("want") or want,
+            static.get("why") or req.get("why") or "محدودیت در قرارداد موتور ثبت شده است.",
+            severity="high", stage="spec", suggested_capability=static.get("feature") or "",
+            upgrade=req.get("upgrade") or static.get("upgrade") or "")
+
     # An existing relevant module takes precedence over a model's ENGINE_LIMIT/CATALOG_MISSING claim.
     existing = _classify_catalog_candidate(req, prompt, selected)
     if existing:
@@ -533,12 +546,7 @@ def classify_uncovered(req, prompt="", selected=()):
             return _defects.catalog_missing(cid, want,
                 "زیرساخت موتور در قرارداد قابلیت وجود دارد، اما تولیدکنندهٔ خودکار آماده برای آن ثبت نشده است.")
 
-    static = _static_limit_for(want, "")
-    if static:
-        return _defects.defect("ENGINE_LIMIT", static.get("feature") or "", static.get("want") or want,
-            static.get("why") or req.get("why") or "محدودیت در قرارداد موتور ثبت شده است.",
-            severity="high", stage="spec", suggested_capability=static.get("feature") or "",
-            upgrade=req.get("upgrade") or static.get("upgrade") or "")
+    # (بررسی static limits بالاتر، پیش از نگاشت تله‌متریک انجام می‌شود)
 
     return _defects.catalog_missing(
         _slug((mapped[0] if mapped else "") + " " + want), want,

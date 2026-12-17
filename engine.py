@@ -3134,12 +3134,21 @@ def sub_hook(bot_id):
                 except (ValueError, TypeError):
                     pass
                 return "ok"
-            if data.startswith("g:"):                                   # مرکز بازی
-                import games as _games_mod
-                if _games_mod.gcfg(cfg):
-                    _games_mod.cb(bot, token, cfg, chat_id, user, data, m.get("message_id"))
-                tg(token, "answerCallbackQuery", callback_query_id=cq["id"])
-                return "ok"
+            if data.startswith("g:"):                                   # مرکز بازی یا دکمهٔ عادی دارای do/join
+                # «g:» دو معنا دارد: callbackهای مرکز بازی (g:menu، g:top:…) و
+                # دکمه‌های عادی دارای do/join با الگوی g:<node>:<row>:<col> (تولید keyboard()).
+                # فقط callbackهای واقعاً متعلق به مرکز بازی به games.cb می‌روند؛ بقیه از مسیر اصلی اجرا می‌شوند.
+                _parts = data.split(":")
+                _is_btn = (len(_parts) == 4 and _parts[1] in cfg.get("nodes", {})
+                           and _parts[2].isdigit() and _parts[3].isdigit())
+                if not _is_btn:
+                    import games as _games_mod
+                    if _games_mod.gcfg(cfg) and _games_mod.cb(bot, token, cfg, chat_id, user, data, m.get("message_id")):
+                        tg(token, "answerCallbackQuery", callback_query_id=cq["id"])
+                        return "ok"
+                    tg(token, "answerCallbackQuery", callback_query_id=cq["id"])   # مرکز بازی خاموش → دکمهٔ بازی بی‌اثر
+                    return "ok"
+                # دکمهٔ عادی g:<node>:<row>:<col> → ادامه به هندلر اصلی a:/g: پایین‌تر (do قبل از route)
             if data.startswith("cp:") and (m.get("chat") or {}).get("type") in ("group", "supergroup"):   # کپچای گروه
                 mod_captcha_cb(bot, bot_id, token, cfg, cq)
                 return "ok"

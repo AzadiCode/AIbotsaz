@@ -196,7 +196,15 @@ def plan_request(prompt, name=None, emoji=None, payments=False):
     if "wheel" in plans and "sponsor" in plans and plans["wheel"]["per_joins"] == 0:
         plans["wheel"]["per_joins"] = 40 if re.search(r"هر\s*40\s*(کانال|جوین)", t) else 10
     pr.name = _clean_text(name, 30) if name else _bot_name(t, ordered)
-    pr.rest_ratio = _rest_coverage(t, {i: matched.get(i) or [] for i in ordered})
+    # واژه‌های دسته‌ای درخواست (مثل «بازی») وقتی ماژولی از همان دسته انتخاب شده است،
+    # توسط «دستهٔ» همان ماژول توضیح داده می‌شوند؛ در غیر این صورت بلااستفاده می‌مانند
+    # و rest_coverage پایین می‌آید → فهم کامل با مدل (رفتار قبلی حفظ می‌شود).
+    from modules import MODULES as _M
+    _chosen = {}
+    for i in ordered:
+        _cat = _M[i].cat if i in _M else ""
+        _chosen[i] = [*(matched.get(i) or []), _cat]
+    pr.rest_ratio = _rest_coverage(t, _chosen)
     pr.emoji = bool(emoji) if emoji is not None else (bool(re.search(r"ایموجی", t)) and not re.search(r"بدون ایموجی|ایموجی نذار|ایموجی نداشته", t))
     pr.payments = bool(payments or re.search(r"ستاره|stars|پرداخت (آنی|درون)", t))
     pr.confidence = min(1.0, sum(min(scores.get(i, 0.6), 2.0) for i in ordered if i != "wallet") / 2.0) if ordered else 0.0

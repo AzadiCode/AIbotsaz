@@ -58,12 +58,13 @@ def t_manual_new_cap():
     c = core.app.test_client()
     lim = core.limits_of(UID)["nodes"]
     assert lim >= 3, lim
-    # تا سقف ربات پر می‌کنیم
+    # تا سقف ربات پر می‌کنیم (کانفیگ پرکن باید معتبر باشد: fallback هم تعریف شود)
     have = core.db.bots.count_documents({"owner": UID})
     for _ in range(core.max_bots(UID) - have):
         core.db.bots.insert_one({"owner": UID, "name": "پرکن", "config": sanitize(
             {"name": "پرکن", "start": "start", "fallback": "fallback",
-             "nodes": {"start": {"title": "شروع", "text": "سلام", "buttons": []}}}, strict=True),
+             "nodes": {"start": {"title": "شروع", "text": "سلام", "buttons": []},
+                       "fallback": {"title": "پیام پیش‌فرض", "text": "متوجه نشدم", "buttons": []}}}, strict=True),
             "thinking": "", "versions": [], "active": False, "secret": "s", "created": core.now(), "updated": core.now()})
     r = c.post("/api/bots/new", json={}, headers=H)
     d = r.get_json()

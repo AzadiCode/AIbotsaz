@@ -79,7 +79,11 @@ def t_plan():
     r = c.post("/api/plan", json={"prompt": "ربات بازی تاس و حدس عدد بساز"}, headers={"X-Init-Data": "fake"})
     d = r.get_json()
     assert r.status_code == 200 and d.get("instant") is True, d
-    assert "بازی تاس" in d.get("spec", []) and "حدس عدد" in d.get("spec", []), d
+    # قرارداد فعلی /api/plan: ماژول‌ها با شناسه/نام فارسی/پارامترها + محدودیت‌ها (MODULES_README)
+    ids = [m.get("id") for m in (d.get("modules") or [])]
+    assert "dice" in ids and "guess" in ids, d
+    fas = [m.get("fa") for m in (d.get("modules") or [])]
+    assert "بازی تاس" in fas and "حدس عدد" in fas, d
 
 
 TESTS = [

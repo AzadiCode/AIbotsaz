@@ -63,7 +63,7 @@ def _():
 @T("04 template build (3 templates)")
 def _():
     import ai
-    assert list(ai.TEMPLATES.keys()) == ["shop", "game", "group"]
+    assert list(ai.get_templates().keys()) == ["shop", "game", "group"]
 
 
 # ── ۵) توسعهٔ ربات موجود با AI (merge بدون تخریب) ──
@@ -270,7 +270,10 @@ def _():
     d = defects.catalog_missing("db.tables", "w")
     assert d["kind"] == "CATALOG_MISSING"
     cp = defects.catalog_path({"suggested_capability": "db.tables", "feature": "db.tables", "want": "w"})
-    assert cp["kind"] == "CATALOG_MISSING" and "ai.py" in cp["note"]
+    assert cp["kind"] == "CATALOG_MISSING"
+    # مسیر فعلی افزودن ماژول: caps + modlib (بدون بازنویسی ai.py) — همان مستندات MODULES_README
+    joined = " ".join(cp.get("steps") or []) + " " + (cp.get("note") or "")
+    assert "modlib" in joined, joined[:200]
 
 
 # ── ۱۷) نقص داخلی BUILD_DEFECT ──
